@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#090d16" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>Trading Cockpit • CALL/PUT</title>
+  <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+  <style>
+    :root {
+      --bg: #090d16; --panel: #101726; --card: #151f33; --border: #25344f;
+      --call: #00e676; --call-bg: rgba(0, 230, 118, 0.14);
+      --put: #ff3b5c; --put-bg: rgba(255, 59, 92, 0.14);
+      --accent: #38bdf8; --gold: #fbbf24;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: radial-gradient(circle at top right, #12203b, var(--bg) 55%); color: #f1f5f9; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+    header { height: 52px; background: rgba(16, 23, 38, 0.95); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 12px; gap: 8px; }
+    .brand { font-weight: 800; font-size: 14px; background: linear-gradient(90deg, var(--call), var(--accent), var(--put)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    select, button { background: var(--card); color: #f8fafc; border: 1px solid var(--border); border-radius: 7px; padding: 6px 10px; font-size: 12px; cursor: pointer; font-weight: 600; }
+    .btn-on { background: linear-gradient(135deg, #00e676, #059669); border-color: #34d399; color: #042112; font-weight: 800; box-shadow: 0 0 14px rgba(0, 230, 118, 0.35); }
+    .btn-off { background: #1e293b; color: #94a3b8; }
+    .main { flex: 1; display: grid; grid-template-columns: 1.55fr 1fr; overflow: hidden; }
+    @media (max-width: 820px) { .main { grid-template-columns: 1fr; grid-template-rows: 46% 54%; } }
+    #chart-panel { position: relative; border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+    .legend { position: absolute; top: 8px; left: 10px; z-index: 5; display: flex; gap: 8px; font-size: 11px; background: rgba(9, 13, 22, 0.78); padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); }
+    .dot-call { color: var(--call); font-weight: 700; }
+    .dot-put { color: var(--put); font-weight: 700; }
+    #chart { flex: 1; width: 100%; }
+    .right-panel { display: flex; flex-direction: column; overflow-y: auto; padding: 10px; gap: 10px; background: var(--panel); }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+    .card h3 { font-size: 11px; color: #94a3b8; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.6px; }
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; }
+    .stat-box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 7px 4px; }
+    .stat-val { font-size: 16px; font-weight: 800; }
+    .stat-lbl { font-size: 10px; color: #64748b; }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+    .pill { font-size: 10px; padding: 3px 7px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); color: #cbd5e1; }
+    .checks-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; font-size: 11px; }
+    .checks-grid label { display: flex; align-items: center; gap: 5px; background: var(--bg); border: 1px solid #1e2d47; padding: 5px 7px; border-radius: 6px; }
+    .sig-item { background: var(--bg); border: 1px solid var(--border); border-radius: 9px; padding: 9px; margin-bottom: 7px; font-size: 12px; }
+    .sig-item.CALL { border-left: 4px solid var(--call); background: linear-gradient(90deg, var(--call-bg), var(--bg) 48%); }
+    .sig-item.PUT { border-left: 4px solid var(--put); background: linear-gradient(90deg, var(--put-bg), var(--bg) 48%); }
+    .sig-top { display: flex; justify-content: space-between; align-items: center; font-weight: 800; margin-bottom: 4px; }
+    .badge-CALL { color: #042112; background: var(--call); padding: 2px 7px; border-radius: 5px; font-size: 11px; }
+    .badge-PUT { color: #fff; background: var(--put); padding: 2px 7px; border-radius: 5px; font-size: 11px; }
+    .sig-meta { font-size: 10px; color: #94a3b8; margin-bottom: 7px; }
+    .outcome-btns { display: flex; gap: 6px; }
+    .btn-win { background: rgba(0, 230, 118, 0.2); border-color: var(--call); color: var(--call); flex: 1; }
+    .btn-loss { background: rgba(255, 59, 92, 0.2); border-color: var(--put); color: var(--put); flex: 1; }
+    .btn-drop { background: #1e293b; color: #cbd5e1; flex: 1; }
+    .modal-bg { display: none; position: fixed; inset: 0; background: rgba(2, 6, 15, 0.8); z-index: 999; align-items: center; justify-content: center; }
+    .modal { background: var(--card); border-radius: 14px; padding: 20px; width: 92%; max-width: 370px; text-align: center; border: 2px solid var(--accent); }
+    .modal.CALL { border-color: var(--call); box-shadow: 0 0 28px rgba(0, 230, 118, 0.35); }
+    .modal.PUT { border-color: var(--put); box-shadow: 0 0 28px rgba(255, 59, 92, 0.35); }
+    .modal h2 { font-size: 22px; margin-bottom: 6px; }
+    .dir-CALL { color: var(--call); }
+    .dir-PUT { color: var(--put); }
+    .countdown { font-size: 26px; font-weight: 800; color: var(--gold); margin: 10px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">⚡ Cockpit • CALL/PUT</div>
+    <div class="controls">
+      <select id="pairSel">{% for p in pairs %}<option value="{{p}}">{{p}}</option>{% endfor %}</select>
+      <select id="tfSel">{% for t in timeframes %}<option value="{{t}}">{{t}}</option>{% endfor %}</select>
+      <button id="scanBtn" class="btn-off">Scanner: OFF</button>
+      <button id="muteBtn">🔊 Sound ON</button>
+      <a href="/api/export" style="text-decoration:none;"><button type="button">Export</button></a>
+    </div>
+  </header>
+  <div class="main">
+    <div id="chart-panel">
+      <div class="legend">
+        <span class="dot-call">▲ CALL = GREEN</span>
+        <span class="dot-put">▼ PUT = RED</span>
+        <span style="color:#38bdf8;">EMA9</span>
+        <span style="color:#fbbf24;">EMA21</span>
+      </div>
+      <div id="chart"></div>
+    </div>
+    <div class="right-panel">
+      <div class="card">
+        <h3>Live Accuracy (DROP Excluded)</h3>
+        <div class="stats-grid">
+          <div class="stat-box"><div class="stat-val" style="color:var(--accent)" id="st-wr">0%</div><div class="stat-lbl">WIN RATE</div></div>
+          <div class="stat-box"><div class="stat-val" style="color:var(--call)" id="st-w">0</div><div class="stat-lbl">WIN</div></div>
+          <div class="stat-box"><div class="stat-val" style="color:var(--put)" id="st-l">0</div><div class="stat-lbl">LOSS</div></div>
+          <div class="stat-box"><div class="stat-val" style="color:#94a3b8" id="st-d">0</div><div class="stat-lbl">DROP</div></div>
+        </div>
+        <div class="pill-row" id="tfBreakdown"></div>
+        <div class="pill-row" id="pairBreakdown"></div>
+        <div class="pill-row" id="stratBreakdown"></div>
+      </div>
+      <div class="card">
+        <h3>12-Check Engine (Min Score: <select id="minScoreSel" style="padding:2px 5px;"><option>7</option><option selected>8</option><option>9</option><option>10</option></select>/12)</h3>
+        <div class="checks-grid" id="checksGrid"></div>
+      </div>
+      <div class="card" style="flex:1;">
+        <h3>Signal Feed</h3>
+        <div id="signalFeed"></div>
+      </div>
+    </div>
+  </div>
+  <div class="modal-bg" id="alertModal">
+    <div class="modal" id="modalBox">
+      <h2 id="m-title">CALL • EUR/USD (1m)</h2>
+      <div id="m-meta" style="font-size:12px;color:#cbd5e1;margin-bottom:6px;"></div>
+      <div class="countdown" id="m-timer">01:00</div>
+      <div class="outcome-btns" id="m-btns"></div>
+      <button style="margin-top:10px;width:100%;" onclick="closeModal()">Dismiss</button>
+    </div>
+  </div>
+<script>
+  const CHECK_LABELS = {
+    htf_bias: "15m HTF Bias", ema_align: "EMA 9/21", supertrend: "SuperTrend", adx_filter: "ADX > 20",
+    rsi_pullback: "RSI Zone", macd_flip: "MACD Flip", stoch_cross: "Stoch Cross", vol_spike: "Vol Spike",
+    sr_bounce: "S/R Bounce", liq_sweep: "Liq Sweep", candle_pat: "Candle Pattern", bb_reject: "BB Reject"
+  };
+  let scanning = false, muted = false, scanTimer = null, countdownTimer = null;
+  let chart, candleSeries, ema9Series, ema21Series, bbUSeries, bbLSeries, volSeries, srHighLine = null, srLowLine = null;
+  function initChart() {
+    const el = document.getElementById("chart");
+    chart = LightweightCharts.createChart(el, { layout: { background: { color: "#090d16" }, textColor: "#94a3b8" }, grid: { vertLines: { color: "#121c2e" }, horzLines: { color: "#121c2e" } }, timeScale: { timeVisible: true, secondsVisible: false } });
+    candleSeries = chart.addCandlestickSeries({ upColor: "#00e676", downColor: "#ff3b5c", borderVisible: false, wickUpColor: "#00e676", wickDownColor: "#ff3b5c" });
+    ema9Series = chart.addLineSeries({ color: "#38bdf8", lineWidth: 1.5 });
+    ema21Series = chart.addLineSeries({ color: "#fbbf24", lineWidth: 1.5 });
+    bbUSeries = chart.addLineSeries({ color: "rgba(148,163,184,0.35)", lineWidth: 1 });
+    bbLSeries = chart.addLineSeries({ color: "rgba(148,163,184,0.35)", lineWidth: 1 });
+    volSeries = chart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "" });
+    volSeries.priceScale().applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+    new ResizeObserver(() => chart.applyOptions({ width: el.clientWidth, height: el.clientHeight })).observe(el);
+  }
+  async function loadChart() {
+    const pair = document.getElementById("pairSel").value, tf = document.getElementById("tfSel").value;
+    const res = await fetch(`/api/chart?pair=${encodeURIComponent(pair)}&tf=${tf}`);
+    const data = await res.json();
+    if (!data.candles) return;
+    candleSeries.setData(data.candles); ema9Series.setData(data.ema9 || []); ema21Series.setData(data.ema21 || []);
+    bbUSeries.setData(data.bb_upper || []); bbLSeries.setData(data.bb_lower || []); volSeries.setData(data.volumes || []);
+    if (srHighLine) candleSeries.removePriceLine(srHighLine);
+    if (srLowLine) candleSeries.removePriceLine(srLowLine);
+    if (data.sr_high) srHighLine = candleSeries.createPriceLine({ price: data.sr_high, color: "#ff3b5c", lineStyle: 2, title: "RES" });
+    if (data.sr_low) srLowLine = candleSeries.createPriceLine({ price: data.sr_low, color: "#00e676", lineStyle: 2, title: "SUP" });
+  }
+  function playChime(dir) {
+    if (muted) return;
+    try { const ctx = new (window.AudioContext || window.webkitAudioContext)(); const osc = ctx.createOscillator(); osc.type = "triangle"; osc.frequency.setValueAtTime(dir === "CALL" ? 960 : 520, ctx.currentTime); osc.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.25); } catch (e) {}
+  }
+  function showModal(sig) {
+    playChime(sig.direction);
+    const bg = document.getElementById("alertModal"), box = document.getElementById("modalBox");
+    box.className = `modal ${sig.direction}`;
+    document.getElementById("m-title").innerHTML = `<span class="dir-${sig.direction}">${sig.direction}</span> • ${sig.pair} (${sig.timeframe})`;
+    document.getElementById("m-meta").innerText = `Score: ${sig.score}/12 | Entry: ${sig.entry_price} | ${sig.reasons}`;
+    document.getElementById("m-btns").innerHTML = `<button class="btn-win" onclick="markOutcome(${sig.id},'WIN');closeModal()">WIN</button><button class="btn-loss" onclick="markOutcome(${sig.id},'LOSS');closeModal()">LOSS</button><button class="btn-drop" onclick="markOutcome(${sig.id},'DROP');closeModal()">DROP</button>`;
+    let secs = sig.timeframe === "1m" ? 60 : (sig.timeframe === "5m" ? 300 : 900);
+    clearInterval(countdownTimer);
+    const upd = () => { const m = String(Math.floor(secs / 60)).padStart(2, "0"); const s = String(secs % 60).padStart(2, "0"); document.getElementById("m-timer").innerText = `${m}:${s}`; if (secs > 0) secs--; };
+    upd(); countdownTimer = setInterval(upd, 1000); bg.style.display = "flex";
+  }
+  function closeModal() { document.getElementById("alertModal").style.display = "none"; clearInterval(countdownTimer); }
+  function pillsFromMap(obj, prefix) { const entries = Object.entries(obj || {}); return entries.length ? entries.slice(0, 6).map(([k, v]) => `<span class="pill">${prefix}${k}: ${v.win_rate}% (${v.WIN}/${v.LOSS})</span>`).join("") : ""; }
+  function renderStats(stats) {
+    const o = stats.overall;
+    document.getElementById("st-wr").innerText = `${o.win_rate}%`; document.getElementById("st-w").innerText = o.WIN; document.getElementById("st-l").innerText = o.LOSS; document.getElementById("st-d").innerText = o.DROP;
+    document.getElementById("tfBreakdown").innerHTML = pillsFromMap(stats.by_tf, "TF "); document.getElementById("pairBreakdown").innerHTML = pillsFromMap(stats.by_pair, ""); document.getElementById("stratBreakdown").innerHTML = pillsFromMap(stats.by_strat, "");
+  }
+  function renderSignals(list) {
+    document.getElementById("signalFeed").innerHTML = (list || []).map(s => `<div class="sig-item ${s.direction}"><div class="sig-top"><span><span class="badge-${s.direction}">${s.direction}</span> ${s.pair} (${s.timeframe})</span><span>${s.score}/12 • ${s.status}</span></div><div class="sig-meta">${s.created_at} | ${s.reasons}</div><div class="outcome-btns"><button class="btn-win" onclick="markOutcome(${s.id},'WIN')">WIN</button><button class="btn-loss" onclick="markOutcome(${s.id},'LOSS')">LOSS</button><button class="btn-drop" onclick="markOutcome(${s.id},'DROP')">DROP</button></div></div>`).join("");
+  }
+  async function markOutcome(id, status) { const res = await fetch("/api/outcome", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({id, status}) }); const data = await res.json(); renderStats(data.stats); renderSignals(data.signals); }
+  async function syncSettings() { const checks = {}; document.querySelectorAll("#checksGrid input").forEach(i => checks[i.dataset.key] = i.checked); await fetch("/api/settings", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ min_score: document.getElementById("minScoreSel").value, checks }) }); }
+  async function runScan() { if (!scanning) return; const tf = document.getElementById("tfSel").value; const res = await fetch("/api/scan", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ tf }) }); const data = await res.json(); renderStats(data.stats); renderSignals(data.signals); if (data.new_signals && data.new_signals.length) showModal(data.new_signals[0]); loadChart(); }
+  async function boot() {
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+    initChart(); const res = await fetch("/api/state"); const st = await res.json();
+    document.getElementById("checksGrid").innerHTML = Object.entries(st.settings.checks).map(([k, v]) => `<label><input type="checkbox" data-key="${k}" ${v ? "checked" : ""} onchange="syncSettings()"/> ${CHECK_LABELS[k] || k}</label>`).join("");
+    renderStats(st.stats); renderSignals(st.signals); loadChart();
+  }
+  document.getElementById("pairSel").onchange = loadChart; document.getElementById("tfSel").onchange = loadChart; document.getElementById("minScoreSel").onchange = syncSettings;
+  document.getElementById("muteBtn").onclick = (e) => { muted = !muted; e.target.innerText = muted ? "🔇 Muted" : "🔊 Sound ON"; };
+  document.getElementById("scanBtn").onclick = async (e) => {
+    scanning = !scanning; await fetch("/api/toggle_scan", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ scanning }) });
+    e.target.innerText = scanning ? "Scanner: ON" : "Scanner: OFF"; e.target.className = scanning ? "btn-on" : "btn-off";
+    if (scanning) { runScan(); scanTimer = setInterval(runScan, 15000); } else { clearInterval(scanTimer); }
+  };
+  boot();
+</script>
+</body>
+</html>
