@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#090d16" />
+  <title>Trading Cockpit • Fast PWA</title>
+  <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+  <style>
+    :root { --bg:#090d16; --panel:#101726; --card:#151f33; --border:#25344f; --call:#00e676; --put:#ff3b5c; --accent:#38bdf8; --gold:#fbbf24; }
+    * { box-sizing:border-box; margin:0; padding:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+    body { background:var(--bg); color:#f1f5f9; height:100vh; display:flex; flex-direction:column; overflow:hidden; }
+    header { height:52px; background:var(--panel); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; padding:0 10px; gap:6px; flex-wrap:wrap; }
+    .brand { font-weight:800; font-size:13px; color:var(--accent); }
+    .controls { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+    select, button { background:var(--card); color:#fff; border:1px solid var(--border); border-radius:7px; padding:6px 9px; font-size:12px; font-weight:600; cursor:pointer; }
+    .btn-call { background:rgba(0,230,118,.18); border-color:var(--call); color:var(--call); }
+    .btn-put { background:rgba(255,59,92,.18); border-color:var(--put); color:var(--put); }
+    .main { flex:1; display:grid; grid-template-columns:1.5fr 1fr; overflow:hidden; }
+    @media (max-width:820px){ .main{ grid-template-columns:1fr; grid-template-rows:45% 55%; } }
+    #chart { width:100%; height:100%; border-right:1px solid var(--border); }
+    .right { background:var(--panel); padding:10px; overflow-y:auto; display:flex; flex-direction:column; gap:10px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:10px; }
+    .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; text-align:center; }
+    .box { background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:7px 4px; }
+    .val { font-size:16px; font-weight:800; }
+    .lbl { font-size:10px; color:#94a3b8; }
+    .sig { background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:8px; margin-top:7px; font-size:12px; }
+    .sig.CALL { border-left:4px solid var(--call); }
+    .sig.PUT { border-left:4px solid var(--put); }
+    .row { display:flex; gap:6px; margin-top:6px; }
+    .row button { flex:1; }
+    .modal-bg { display:none; position:fixed; inset:0; background:rgba(2,6,15,.82); z-index:99; align-items:center; justify-content:center; }
+    .modal { background:var(--card); border:2px solid var(--accent); border-radius:14px; padding:18px; width:92%; max-width:350px; text-align:center; }
+    .timer { font-size:26px; font-weight:800; color:var(--gold); margin:10px 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">⚡ Cockpit Fast PWA</div>
+    <div class="controls">
+      <select id="pair">
+        <option>EUR/USD</option><option>GBP/USD</option><option>USD/JPY</option>
+        <option>AUD/USD</option><option>BTC/USD</option><option>ETH/USD</option>
+      </select>
+      <select id="tf"><option>1m</option><option>5m</option><option>15m</option></select>
+      <button class="btn-call" onclick="addSignal('CALL')">+ CALL</button>
+      <button class="btn-put" onclick="addSignal('PUT')">+ PUT</button>
+      <button onclick="exportJSON()">Export</button>
+    </div>
+  </header>
+  <div class="main">
+    <div id="chart"></div>
+    <div class="right">
+      <div class="card">
+        <div class="stats">
+          <div class="box"><div class="val" id="wr" style="color:var(--accent)">0%</div><div class="lbl">WIN RATE</div></div>
+          <div class="box"><div class="val" id="w" style="color:var(--call)">0</div><div class="lbl">WIN</div></div>
+          <div class="box"><div class="val" id="l" style="color:var(--put)">0</div><div class="lbl">LOSS</div></div>
+          <div class="box"><div class="val" id="d" style="color:#94a3b8">0</div><div class="lbl">DROP</div></div>
+        </div>
+      </div>
+      <div class="card" style="flex:1;">
+        <div style="font-size:11px;color:#94a3b8;font-weight:700;">SIGNAL JOURNAL (DROP EXCLUDED)</div>
+        <div id="feed"></div>
+      </div>
+    </div>
+  </div>
+  <div class="modal-bg" id="modalBg">
+    <div class="modal">
+      <h2 id="mTitle">CALL</h2>
+      <div class="timer" id="mTimer">01:00</div>
+      <div class="row" id="mBtns"></div>
+      <button style="width:100%;margin-top:8px;" onclick="closeModal()">Close</button>
+    </div>
+  </div>
+<script>
+  const KEY = "cockpit_signals_v1";
+  let signals = JSON.parse(localStorage.getItem(KEY) || "[]"), tmr = null;
+  const el = document.getElementById("chart");
+  const chart = LightweightCharts.createChart(el, { layout:{ background:{color:"#090d16"}, textColor:"#94a3b8" }, grid:{ vertLines:{color:"#121c2e"}, horzLines:{color:"#121c2e"} } });
+  const series = chart.addCandlestickSeries({ upColor:"#00e676", downColor:"#ff3b5c", borderVisible:false, wickUpColor:"#00e676", wickDownColor:"#ff3b5c" });
+  const seed = []; let p = 1.085; const now = Math.floor(Date.now()/1000) - 60*60;
+  for (let i=0;i<60;i++){ const o=p, c=+(o+(Math.random()-.49)*0.004).toFixed(5), h=+(Math.max(o,c)+Math.random()*0.002).toFixed(5), l=+(Math.min(o,c)-Math.random()*0.002).toFixed(5); seed.push({time:now+i*60,open:o,high:h,low:l,close:c}); p=c; }
+  series.setData(seed);
+  new ResizeObserver(()=>chart.applyOptions({width:el.clientWidth,height:el.clientHeight})).observe(el);
+  function beep(dir){ try{ const ctx=new (AudioContext||webkitAudioContext)(); const o=ctx.createOscillator(); o.frequency.value=dir==="CALL"?920:500; o.connect(ctx.destination); o.start(); o.stop(ctx.currentTime+.2); }catch(e){} }
+  function save(){ localStorage.setItem(KEY, JSON.stringify(signals)); render(); }
+  function addSignal(dir){
+    const pair=document.getElementById("pair").value, tf=document.getElementById("tf").value;
+    const item={ id:Date.now(), pair, tf, dir, status:"PENDING", time:new Date().toLocaleTimeString() };
+    signals.unshift(item); save(); beep(dir); openModal(item);
+  }
+  function setStatus(id, status){ signals=signals.map(s=>s.id===id?{...s,status}:s); save(); closeModal(); }
+  function openModal(item){
+    document.getElementById("mTitle").innerText=`${item.dir} • ${item.pair} (${item.tf})`;
+    document.getElementById("mBtns").innerHTML=`<button class="btn-call" onclick="setStatus(${item.id},'WIN')">WIN</button><button class="btn-put" onclick="setStatus(${item.id},'LOSS')">LOSS</button><button onclick="setStatus(${item.id},'DROP')">DROP</button>`;
+    let s = item.tf==="1m"?60:(item.tf==="5m"?300:900); clearInterval(tmr);
+    const tick=()=>{ document.getElementById("mTimer").innerText=`${String(Math.floor(s/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`; if(s>0)s--; };
+    tick(); tmr=setInterval(tick,1000); document.getElementById("modalBg").style.display="flex";
+  }
+  function closeModal(){ document.getElementById("modalBg").style.display="none"; clearInterval(tmr); }
+  function exportJSON(){ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(signals,null,2)],{type:"application/json"})); a.download="journal.json"; a.click(); }
+  function render(){
+    const w=signals.filter(s=>s.status==="WIN").length, l=signals.filter(s=>s.status==="LOSS").length, d=signals.filter(s=>s.status==="DROP").length;
+    const wr=(w+l)>0?((w/(w+l))*100).toFixed(1):"0.0";
+    document.getElementById("w").innerText=w; document.getElementById("l").innerText=l; document.getElementById("d").innerText=d; document.getElementById("wr").innerText=wr+"%";
+    document.getElementById("feed").innerHTML=signals.slice(0,25).map(s=>`<div class="sig ${s.dir}"><b>${s.dir}</b> • ${s.pair} (${s.tf}) — ${s.status}<div style="font-size:10px;color:#94a3b8;">${s.time}</div><div class="row"><button class="btn-call" onclick="setStatus(${s.id},'WIN')">WIN</button><button class="btn-put" onclick="setStatus(${s.id},'LOSS')">LOSS</button><button onclick="setStatus(${s.id},'DROP')">DROP</button></div></div>`).join("");
+  }
+  render();
+</script>
+</body>
+</html>
